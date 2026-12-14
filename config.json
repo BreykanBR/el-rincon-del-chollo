@@ -1,0 +1,93 @@
+{
+  "token": "",
+  "chat_id": 0,
+  "intervalo_minutos": 5,
+  "feeds": [
+    "https://www.chollometro.com/rss/nuevos"
+  ],
+  "tiendas_directas": [
+    "impactgame"
+  ],
+  "publicar_en_primer_arranque": false,
+  "solo_tiendas_de_la_lista": true,
+  "rangos": [
+    {
+      "nombre": "🟢 Menos de 10 €",
+      "hasta": 10,
+      "thread_id": 4
+    },
+    {
+      "nombre": "🟡 10 a 20 €",
+      "hasta": 20,
+      "thread_id": 5
+    },
+    {
+      "nombre": "🟠 20 a 40 €",
+      "hasta": 40,
+      "thread_id": 6
+    },
+    {
+      "nombre": "🔴 Más de 40 €",
+      "hasta": 1000000000.0,
+      "thread_id": 7
+    }
+  ],
+  "tiendas": {
+    "GAME": [
+      "game.es",
+      "game españa"
+    ],
+    "Xtralife": [
+      "xtralife.com"
+    ],
+    "TodoConsolas": [
+      "todo consolas"
+    ],
+    "Wakkap": [],
+    "MediaMarkt": [
+      "media markt"
+    ],
+    "Carrefour": [],
+    "Fnac": [
+      "fnac.es"
+    ],
+    "Amazon": [
+      "amazon.es",
+      "amazon españa"
+    ],
+    "AliExpress": [
+      "aliexpress plaza"
+    ],
+    "El Corte Inglés": [
+      "corte ingles"
+    ],
+    "PcComponentes": [
+      "pccomponentes.com"
+    ],
+    "Impact Game": [
+      "impactgame"
+    ]
+  },
+  "excluir_si_titulo_contiene": [
+    "consola",
+    "mando",
+    "joy-con",
+    "joycon",
+    "pro controller",
+    "funda",
+    "protector",
+    "cargador",
+    "dock",
+    "base de carga",
+    "tarjeta microsd",
+    "micro sd",
+    "auriculares",
+    "amiibo",
+    "volante",
+    "estuche",
+    "maletin",
+    "cable",
+    "eshop tarjeta",
+    "tarjeta regalo"
+  ]
+}
