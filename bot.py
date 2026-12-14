@@ -224,26 +224,58 @@ def webhook_para(cfg, rango):
     return hooks[i] if i < len(hooks) and hooks[i] else None
 
 
+DOMINIOS_TIENDA = {
+    "GAME": "game.es", "Xtralife": "xtralife.com", "TodoConsolas": "todoconsolas.com",
+    "Wakkap": "wakkap.com", "MediaMarkt": "mediamarkt.es", "Carrefour": "carrefour.es",
+    "Fnac": "fnac.es", "Amazon": "amazon.es", "AliExpress": "aliexpress.com",
+    "El Corte Inglés": "elcorteingles.es", "PcComponentes": "pccomponentes.com",
+    "Impact Game": "impactgame.es", "Epic Games Store": "epicgames.com",
+    "Steam": "store.steampowered.com", "GOG": "gog.com", "Itch.io": "itch.io",
+    "Ubisoft": "ubisoft.com", "EA": "ea.com", "Prime Gaming": "gaming.amazon.com",
+}
+NOMBRE_SERVIDOR = "El Rincón del Chollo"
+
+
+def logo_tienda(tienda):
+    dom = DOMINIOS_TIENDA.get(tienda)
+    return f"https://www.google.com/s2/favicons?domain={dom}&sz=128" if dom else None
+
+
+def imagen_grande(url):
+    """Chollometro da miniaturas de 150x150: pedimos una version grande."""
+    if url and "static.chollometro.com" in url:
+        return re.sub(r"/re/\d+x\d+/qt/\d+/", "/re/768x768/qt/80/", url)
+    return url
+
+
 def enviar_discord(webhook, of, plat, i_rango):
-    campos = [{"name": "Precio", "value": f"**{euros(of['precio'])}**", "inline": True}]
+    precio = euros(of["precio"])
+    desc = f"## 💶 {precio}"
     antes = of.get("precio_antes")
     if antes and antes > of["precio"]:
         dto = round(100 * (1 - of["precio"] / antes))
-        campos.append({"name": "Antes", "value": f"~~{euros(antes)}~~ (-{dto}%)", "inline": True})
-    campos.append({"name": "Tienda", "value": of["tienda"], "inline": True})
-    pie = ("🆕 Switch 2" if plat == "Switch 2" else "🎮 Switch")
+        desc += f"\n~~{euros(antes)}~~  **· -{dto}% de descuento**"
+    consola = "🆕 Nintendo Switch 2" if plat == "Switch 2" else "🎮 Nintendo Switch"
+    detalles = [consola]
     if of.get("estado"):
-        pie += f" · {of['estado']}"
-    embed = {"title": of["titulo"][:256], "url": of["link"], "fields": campos,
+        detalles.append("📦 " + of["estado"])
+    desc += "\n\n" + "   ·   ".join(detalles)
+    desc += f"\n\n**[🛒 Ir a la oferta]({of['link']})**"
+    autor = {"name": f"🏬 {of['tienda']}"}
+    if logo_tienda(of["tienda"]):
+        autor["icon_url"] = logo_tienda(of["tienda"])
+    embed = {"author": autor, "title": of["titulo"][:256], "url": of["link"],
+             "description": desc,
              "color": COLORES_DISCORD[i_rango % len(COLORES_DISCORD)],
-             "footer": {"text": pie}}
+             "footer": {"text": f"{NOMBRE_SERVIDOR} · Precios y stock pueden cambiar"},
+             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     if of.get("imagen"):
-        embed["thumbnail"] = {"url": of["imagen"]}
+        embed["image"] = {"url": imagen_grande(of["imagen"])}
     enviar_webhook(webhook, embed)
 
 
 def enviar_webhook(webhook, embed):
-    data = json.dumps({"embeds": [embed]}).encode()
+    data = json.dumps({"username": NOMBRE_SERVIDOR, "embeds": [embed]}).encode()
     for _ in range(5):
         req = urllib.request.Request(webhook, data=data, headers={
             "Content-Type": "application/json",
@@ -348,6 +380,42 @@ def gratis_pc(fixtures=None):
         }
 
 
+def tienda_gratis(plataformas):
+    for nombre, clave in [("Epic Games Store", "epic"), ("Steam", "steam"), ("GOG", "gog"),
+                          ("Itch.io", "itch"), ("Ubisoft", "ubisoft"), ("EA", "ea app"),
+                          ("Prime Gaming", "prime")]:
+        if clave in plataformas.lower():
+            return nombre
+    return "PC"
+
+
+def embed_gratis(g):
+    titulo = re.sub(r"\s*\((Epic Games|Steam|GOG|Itch\.io|Ubisoft|Prime Gaming)\)", "",
+                    g["titulo"])
+    titulo = re.sub(r"\s*Giveaway\s*$", "", titulo, flags=re.I).strip()
+    tienda = tienda_gratis(g["plataformas"])
+    desc = "## 🎁 GRATIS"
+    if g["valor"] not in ("", "N/A"):
+        desc += f"  ~~{g['valor']}~~"
+    desc += "\nEs tuyo para siempre si lo reclamas a tiempo."
+    try:
+        fin = time.mktime(time.strptime(g["fin"], "%Y-%m-%d %H:%M:%S"))
+        desc += f"\n\n⏳ **Termina <t:{int(fin)}:R>** (<t:{int(fin)}:f>)"
+    except (ValueError, TypeError):
+        pass
+    desc += f"\n\n**[🕹️ Conseguirlo gratis]({g['link']})**"
+    autor = {"name": f"🖥️ PC · {tienda}"}
+    if logo_tienda(tienda):
+        autor["icon_url"] = logo_tienda(tienda)
+    embed = {"author": autor, "title": titulo[:256], "url": g["link"], "description": desc,
+             "color": 0x9B59B6,
+             "footer": {"text": f"{NOMBRE_SERVIDOR} · Juegos gratis de PC"},
+             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    if g.get("imagen"):
+        embed["image"] = {"url": g["imagen"]}
+    return embed
+
+
 def gratis_activo(cfg, dry_run):
     conf = cfg.get("gratis_pc") or {}
     return bool(dry_run or os.environ.get("DISCORD_WEBHOOK_GRATIS")
@@ -373,14 +441,7 @@ def publicar_gratis(cfg, tg, db, items, dry_run=False, silenciar=False, limite=N
             print(f"[Gratis PC] {g['titulo']} | {g['plataformas']} | hasta {fin}")
         else:
             if hook:
-                embed = {"title": g["titulo"][:256], "url": g["link"], "color": 0x9B59B6,
-                         "fields": [{"name": "Precio", "value": valor, "inline": True},
-                                    {"name": "Hasta", "value": fin, "inline": True},
-                                    {"name": "Dónde", "value": g["plataformas"][:1000] or "PC",
-                                     "inline": False}]}
-                if g.get("imagen"):
-                    embed["image"] = {"url": g["imagen"]}
-                enviar_webhook(hook, embed)
+                enviar_webhook(hook, embed_gratis(g))
             if tg and hilo:
                 tg.call("sendMessage", chat_id=cfg["chat_id"], message_thread_id=hilo,
                         parse_mode="HTML",
