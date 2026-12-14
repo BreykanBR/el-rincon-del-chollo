@@ -341,14 +341,16 @@ def abrir_db(ruta=DB_PATH):
     return db
 
 
-def procesar(cfg, tg, db, ofertas, dry_run=False, silenciar=frozenset(), limite=None):
+def procesar(cfg, tg, db, ofertas, dry_run=False, silenciar=frozenset(), limite=None,
+             ignorar_vistos=False):
     """silenciar: fuentes que se leen por primera vez; se memorizan sin publicar."""
     publicados = 0
     for of in ofertas:
         if limite is not None and publicados >= limite:
             break
         clave = of["clave"]
-        if not clave or db.execute("SELECT 1 FROM vistos WHERE guid=?", (clave,)).fetchone():
+        if not clave or (not ignorar_vistos and
+                         db.execute("SELECT 1 FROM vistos WHERE guid=?", (clave,)).fetchone()):
             continue
         db.execute("INSERT OR IGNORE INTO vistos VALUES (?, ?)", (clave, int(time.time())))
 
@@ -463,7 +465,8 @@ def gratis_activo(cfg, dry_run):
                 or conf.get("discord_webhook") or conf.get("telegram_thread_id"))
 
 
-def publicar_gratis(cfg, tg, db, items, dry_run=False, silenciar=False, limite=None):
+def publicar_gratis(cfg, tg, db, items, dry_run=False, silenciar=False, limite=None,
+                    ignorar_vistos=False):
     conf = cfg.get("gratis_pc") or {}
     hook = os.environ.get("DISCORD_WEBHOOK_GRATIS") or conf.get("discord_webhook")
     hilo = conf.get("telegram_thread_id")
@@ -471,7 +474,8 @@ def publicar_gratis(cfg, tg, db, items, dry_run=False, silenciar=False, limite=N
     for g in items:
         if limite is not None and n >= limite:
             break
-        if db.execute("SELECT 1 FROM vistos WHERE guid=?", (g["clave"],)).fetchone():
+        if not ignorar_vistos and \
+                db.execute("SELECT 1 FROM vistos WHERE guid=?", (g["clave"],)).fetchone():
             continue
         db.execute("INSERT OR IGNORE INTO vistos VALUES (?, ?)", (g["clave"], int(time.time())))
         if silenciar:
@@ -529,6 +533,8 @@ def main():
     ap.add_argument("--fixtures", help="carpeta con ficheros locales para pruebas")
     ap.add_argument("--prueba", action="store_true",
                     help="publica ahora 3 ofertas actuales (aunque ya se hayan visto) y sale")
+    ap.add_argument("--todas", action="store_true",
+                    help="publica TODAS las ofertas actuales (aunque ya se hayan visto) y sale")
     args = ap.parse_args()
 
     cfg = cargar_config()
@@ -562,6 +568,19 @@ def main():
         return
 
     db = abrir_db()
+
+    if args.todas:
+        n = 0
+        for fuente, ofertas in recoger(cfg, args.fixtures).items():
+            n += procesar(cfg, tg, db, ofertas, args.dry_run, ignorar_vistos=True)
+            db.execute("INSERT OR IGNORE INTO fuentes VALUES (?)", (fuente,))
+        if gratis_activo(cfg, args.dry_run):
+            n += publicar_gratis(cfg, tg, db, gratis_pc(args.fixtures), args.dry_run,
+                                 ignorar_vistos=True)
+            db.execute("INSERT OR IGNORE INTO fuentes VALUES ('gamerpower')")
+        db.commit()
+        print(f"Publicadas {n} ofertas actuales.", flush=True)
+        return
 
     while True:
         por_fuente = recoger(cfg, args.fixtures)

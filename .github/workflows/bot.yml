@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "normal | prueba (publica 3 ofertas ya) | dry-run (no publica)"
+        description: "normal | prueba (publica 3 ofertas ya) | todas (publica todas las actuales) | dry-run (no publica)"
         default: normal
 
 permissions:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   ofertas:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,6 +37,7 @@ jobs:
         run: |
           case "$MODO" in
             prueba)  python bot.py --prueba ;;
+            todas)   python bot.py --todas ;;
             dry-run) python bot.py --once --dry-run ;;
             *)       python bot.py --once ;;
           esac
