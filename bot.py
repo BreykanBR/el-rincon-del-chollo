@@ -248,6 +248,30 @@ def imagen_grande(url):
     return url
 
 
+def recortar_bordes(url):
+    """Descarga la imagen y quita el marco blanco (o de color liso) que traen muchas
+    caratulas. Devuelve bytes PNG/JPEG, o None si no se puede (sin Pillow, error...)."""
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageChops
+    except ImportError:
+        return None
+    try:
+        img = Image.open(BytesIO(descargar(url, "image/*"))).convert("RGB")
+        fondo = Image.new("RGB", img.size, img.getpixel((0, 0)))
+        diff = ImageChops.difference(img, fondo).convert("L").point(lambda v: 255 if v > 18 else 0)
+        caja = diff.getbbox()
+        if caja:
+            img = img.crop(caja)
+        if img.width < 40 or img.height < 40:
+            return None
+        out = BytesIO()
+        img.save(out, "JPEG", quality=90)
+        return out.getvalue()
+    except Exception:
+        return None
+
+
 def enviar_discord(webhook, of, plat, i_rango):
     precio = euros(of["precio"])
     desc = f"## 💶 {precio}"
@@ -261,7 +285,7 @@ def enviar_discord(webhook, of, plat, i_rango):
         detalles.append("📦 " + of["estado"])
     desc += "\n\n" + "   ·   ".join(detalles)
     desc += f"\n\n**[🛒 Ir a la oferta]({of['link']})**"
-    autor = {"name": f"🏬 {of['tienda']}"}
+    autor = {"name": of["tienda"]}
     if logo_tienda(of["tienda"]):
         autor["icon_url"] = logo_tienda(of["tienda"])
     embed = {"author": autor, "title": of["titulo"][:256], "url": of["link"],
@@ -269,16 +293,29 @@ def enviar_discord(webhook, of, plat, i_rango):
              "color": COLORES_DISCORD[i_rango % len(COLORES_DISCORD)],
              "footer": {"text": f"{NOMBRE_SERVIDOR} · Precios y stock pueden cambiar"},
              "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    imagen = None
     if of.get("imagen"):
-        embed["image"] = {"url": imagen_grande(of["imagen"])}
-    enviar_webhook(webhook, embed)
+        url = imagen_grande(of["imagen"])
+        imagen = recortar_bordes(url)
+        embed["image"] = {"url": "attachment://caratula.jpg" if imagen else url}
+    enviar_webhook(webhook, embed, imagen)
 
 
-def enviar_webhook(webhook, embed):
-    data = json.dumps({"username": NOMBRE_SERVIDOR, "embeds": [embed]}).encode()
+def enviar_webhook(webhook, embed, imagen=None):
+    payload = json.dumps({"username": NOMBRE_SERVIDOR, "embeds": [embed]})
+    if imagen:
+        limite = "----chollo" + str(int(time.time() * 1000))
+        data = (f"--{limite}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
+                f"Content-Type: application/json\r\n\r\n{payload}\r\n"
+                f"--{limite}\r\nContent-Disposition: form-data; name=\"files[0]\"; "
+                f"filename=\"caratula.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").encode()
+        data += imagen + f"\r\n--{limite}--\r\n".encode()
+        tipo = f"multipart/form-data; boundary={limite}"
+    else:
+        data, tipo = payload.encode(), "application/json"
     for _ in range(5):
         req = urllib.request.Request(webhook, data=data, headers={
-            "Content-Type": "application/json",
+            "Content-Type": tipo,
             "User-Agent": "DiscordBot (https://github.com/BreykanBR/el-rincon-del-chollo, 1.0)"})
         try:
             with urllib.request.urlopen(req, timeout=30):
