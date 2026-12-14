@@ -248,6 +248,9 @@ def imagen_grande(url):
     return url
 
 
+ALTO_CARATULA = 170  # px; mas pequeno = mensajes mas compactos
+
+
 def recortar_bordes(url):
     """Descarga la imagen y quita el marco blanco (o de color liso) que traen muchas
     caratulas. Devuelve bytes PNG/JPEG, o None si no se puede (sin Pillow, error...)."""
@@ -265,6 +268,7 @@ def recortar_bordes(url):
             img = img.crop(caja)
         if img.width < 40 or img.height < 40:
             return None
+        img.thumbnail((ALTO_CARATULA * 2, ALTO_CARATULA))  # Discord no la agranda
         out = BytesIO()
         img.save(out, "JPEG", quality=90)
         return out.getvalue()
